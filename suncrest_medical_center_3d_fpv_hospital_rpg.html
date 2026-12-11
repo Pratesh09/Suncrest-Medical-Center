@@ -1,0 +1,218 @@
+<!-- ... existing code ... -->
+    <div id="interact-prompt-text">Examine Patient</div>
+  </div>
+</div>
+
+<!-- POINTER LOCK STATUS / FALLBACK INDICATOR IN FPV -->
+<div id="pointer-lock-status" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-25 pointer-events-auto hidden">
+  <button id="btn-relock-pointer" type="button" class="glass-dark text-sky-200 hover:text-white px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-2 shadow-xl border border-sky-400/40 transition cursor-pointer">
+    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+    <span>Cursor Unlocked — Click View to Lock &amp; Free-Look (Drag also works)</span>
+  </button>
+</div>
+
+<!-- TOP DAYLIGHT HUD HEADER -->
+<!-- ... existing code ... -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+        <span class="text-xs text-slate-400">Moving your mouse looks around automatically; press E or Click to interact.</span>
+        <button id="btn-start-shift" class="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
+<!-- ... existing code ... -->
+      state.keys = {};
+      state.isPointerLocked = false;
+      state.pointerLockBlocked = false;
+      state.isDraggingLook = false;
+      state.lastMouseX = null;
+      state.lastMouseY = null;
+
+      state.patients = [];
+<!-- ... existing code ... -->
+    // =========================================================================
+    // 9. FIRST-PERSON CONTROLS, RAYCAST TARGETING & INTERACTION UI
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    raycaster.far = 6.2; // Interaction reach in meters
+
+    function requestFpvPointerLock() {
+      if (state.modalOpen) return;
+      if (document.pointerLockElement === renderer.domElement) {
+        state.isPointerLocked = true;
+        updatePointerLockIndicator();
+        return;
+      }
+      if (!renderer.domElement || typeof renderer.domElement.requestPointerLock !== 'function') {
+        state.pointerLockBlocked = true;
+        updatePointerLockIndicator();
+        return;
+      }
+      try {
+        const promise = renderer.domElement.requestPointerLock();
+        if (promise && typeof promise.catch === 'function') {
+          promise.catch(() => {
+            state.pointerLockBlocked = true;
+            updatePointerLockIndicator();
+          });
+        }
+      } catch (err) {
+        state.pointerLockBlocked = true;
+        updatePointerLockIndicator();
+      }
+    }
+
+    function releaseFpvPointerLock() {
+      if (document.pointerLockElement) {
+        try {
+          document.exitPointerLock();
+        } catch (err) {}
+      }
+      state.isPointerLocked = false;
+      state.isDraggingLook = false;
+      updatePointerLockIndicator();
+    }
+
+    function updatePointerLockIndicator() {
+      const badge = document.getElementById('pointer-lock-status');
+      if (!badge) return;
+      if (state.modalOpen || state.isPointerLocked) {
+        badge.classList.add('hidden');
+      } else {
+        badge.classList.remove('hidden');
+      }
+    }
+
+    function applyLookDelta(deltaX, deltaY, sensitivity = 0.0024) {
+      state.player.yaw -= deltaX * sensitivity;
+      state.player.pitch = Math.max(-0.75, Math.min(0.75, state.player.pitch - deltaY * sensitivity));
+    }
+
+    window.addEventListener('keydown', e => {
+      state.keys[e.code] = true;
+      if (e.code === 'KeyE' && !state.modalOpen && state.hoveredTarget) {
+        openInteractionModal(state.hoveredTarget);
+      }
+      if (e.code === 'Escape' && !document.getElementById('interaction-modal').classList.contains('hidden')) {
+        closeInteractionModal();
+      }
+    });
+
+    window.addEventListener('keyup', e => {
+      state.keys[e.code] = false;
+    });
+
+    // Pointer lock & immediate hover mouse-look + drag fallback for sandboxed/unlocked frames
+    renderer.domElement.addEventListener('mousedown', e => {
+      if (state.modalOpen) return;
+      sfx.init();
+      state.isDraggingLook = true;
+      state.lastMouseX = e.clientX;
+      state.lastMouseY = e.clientY;
+      requestFpvPointerLock();
+    });
+
+    window.addEventListener('mouseup', () => {
+      state.isDraggingLook = false;
+      state.lastMouseX = null;
+      state.lastMouseY = null;
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      state.isPointerLocked = document.pointerLockElement === renderer.domElement;
+      if (state.isPointerLocked) {
+        state.pointerLockBlocked = false;
+        state.lastMouseX = null;
+        state.lastMouseY = null;
+      }
+      updatePointerLockIndicator();
+    });
+
+    document.addEventListener('pointerlockerror', () => {
+      state.isPointerLocked = false;
+      state.pointerLockBlocked = true;
+      updatePointerLockIndicator();
+    });
+
+    window.addEventListener('mousemove', e => {
+      if (state.modalOpen) return;
+      if (state.isPointerLocked) {
+        applyLookDelta(e.movementX || 0, e.movementY || 0, 0.0024);
+        return;
+      }
+
+      // Immediate hover look when pointer lock is unavailable/blocked in sandboxed frames,
+      // plus smooth drag support when holding a button.
+      if (state.lastMouseX !== null && state.lastMouseY !== null) {
+        const dx = e.clientX - state.lastMouseX;
+        const dy = e.clientY - state.lastMouseY;
+        const scale = state.isDraggingLook ? 0.0032 : 0.0026;
+        applyLookDelta(dx, dy, scale);
+      }
+      state.lastMouseX = e.clientX;
+      state.lastMouseY = e.clientY;
+    });
+
+    // Click in FPV interacts with targeted Patient / NPC (and re-engages pointer lock if needed)
+    renderer.domElement.addEventListener('click', () => {
+      if (state.modalOpen) return;
+      sfx.init();
+      if (state.hoveredTarget) {
+        openInteractionModal(state.hoveredTarget);
+      } else if (!state.isPointerLocked) {
+        requestFpvPointerLock();
+      }
+    });
+
+    function showToast(msg, tone = 'info') {
+<!-- ... existing code ... -->
+    function openInteractionModal(target) {
+      releaseFpvPointerLock();
+      state.modalOpen = true;
+      activeEntity = target;
+      sfx.click();
+
+      const modal = document.getElementById('interaction-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      renderInteractionCard();
+    }
+
+    function closeInteractionModal() {
+      const modal = document.getElementById('interaction-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      state.modalOpen = false;
+      activeEntity = null;
+      state.lastMouseX = null;
+      state.lastMouseY = null;
+      updatePointerLockIndicator();
+      requestFpvPointerLock();
+    }
+
+    function renderInteractionCard() {
+<!-- ... existing code ... -->
+    // Wire UI Buttons
+    document.getElementById('btn-random-role').addEventListener('click', randomizeRole);
+    document.getElementById('btn-start-shift').addEventListener('click', () => {
+      document.getElementById('role-modal').classList.add('hidden');
+      state.modalOpen = false;
+      state.lastMouseX = null;
+      state.lastMouseY = null;
+      sfx.init();
+      sfx.success();
+      addPagerLog(`Shift started as <b>${ROLES[state.roleId].title}</b>. Sunny weather across campus!`, '☀️');
+      updatePointerLockIndicator();
+      requestFpvPointerLock();
+    });
+
+    document.getElementById('btn-switch-role').addEventListener('click', () => {
+      releaseFpvPointerLock();
+      renderRoleModal();
+      document.getElementById('role-modal').classList.remove('hidden');
+      state.modalOpen = true;
+    });
+
+    document.getElementById('btn-relock-pointer').addEventListener('click', () => {
+      sfx.init();
+      requestFpvPointerLock();
+    });
+
+    document.getElementById('hud-role-card').addEventListener('click', () => {
+<!-- ... existing code ... -->
