@@ -1,88 +1,1304 @@
-<!-- ... existing code ... -->
-    <div id="interact-prompt-text">Examine Patient</div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suncrest Medical Center // 3D First-Person Hospital RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', sans-serif;
+      background: #0f172a;
+      color: #1e293b;
+      overflow: hidden;
+    }
+
+    .font-mono-med {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Crisp daylight glassmorphic HUD panels */
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.96);
+      box-shadow: 0 12px 32px -6px rgba(15, 23, 42, 0.18), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+    }
+
+    .glass-dark {
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Center FPV Crosshair */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 14px;
+      height: 14px;
+      pointer-events: none;
+      z-index: 25;
+      transition: transform 0.15s ease;
+    }
+
+    #crosshair::before,
+    #crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 0 4px rgba(15, 23, 42, 0.7);
+      border-radius: 2px;
+      transition: background 0.15s ease;
+    }
+
+    #crosshair::before {
+      top: 6px;
+      left: 0;
+      width: 14px;
+      height: 2px;
+    }
+
+    #crosshair::after {
+      top: 0;
+      left: 6px;
+      width: 2px;
+      height: 14px;
+    }
+
+    #crosshair.active {
+      transform: translate(-50%, -50%) scale(1.35);
+    }
+
+    #crosshair.active::before,
+    #crosshair.active::after {
+      background: #38bdf8;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.95);
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.94); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .animate-pop {
+      animation: popIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(241, 245, 249, 0.6); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="h-screen w-screen relative overflow-hidden">
+
+  <!-- 3D THREE.JS VIEWPORT -->
+  <div id="canvas-container" class="absolute inset-0 w-full h-full"></div>
+
+  <!-- CENTER FPV RETICLE & CONTEXTUAL INTERACTION PROMPT -->
+  <div id="crosshair"></div>
+  <div id="interact-prompt" class="fixed top-[54%] left-1/2 -translate-x-1/2 z-25 pointer-events-none hidden">
+    <div class="glass-dark text-white px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold flex items-center gap-2 shadow-xl">
+      <span class="px-1.5 py-0.5 rounded bg-sky-500 text-slate-950 font-mono-med text-[11px] font-extrabold">E</span>
+      <span id="interact-prompt-text">Examine Patient</span>
+    </div>
   </div>
-</div>
 
-<!-- POINTER LOCK STATUS / FALLBACK INDICATOR IN FPV -->
-<div id="pointer-lock-status" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-25 pointer-events-auto hidden">
-  <button id="btn-relock-pointer" type="button" class="glass-dark text-sky-200 hover:text-white px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-2 shadow-xl border border-sky-400/40 transition cursor-pointer">
-    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-    <span>Cursor Unlocked — Click View to Lock &amp; Free-Look (Drag also works)</span>
-  </button>
-</div>
+  <!-- TOP DAYLIGHT HUD HEADER -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Left: Hospital Identity, Current Ward & Sunny Weather -->
+    <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-sky-500 flex items-center justify-center text-white font-extrabold text-xl shadow-md shadow-blue-500/25 shrink-0">
+        H
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-extrabold text-slate-800 tracking-tight">Suncrest Medical Center</h1>
+          <span class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+            ☀️ 74°F Clear &amp; Sunny
+          </span>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-slate-600 font-medium">
+          <span id="hud-clock" class="font-mono-med text-slate-800 font-bold">08:00 AM</span>
+          <span>•</span>
+          <span id="hud-current-ward" class="font-extrabold text-blue-700">Main Atrium (H)</span>
+        </div>
+      </div>
+    </div>
 
-<!-- TOP DAYLIGHT HUD HEADER -->
-<!-- ... existing code ... -->
+    <!-- Center: Assigned Hospital Role & Career Progress -->
+    <div id="hud-role-card" class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto cursor-pointer hover:bg-white transition" title="Switch or Re-roll Role">
+      <div id="hud-role-avatar" class="w-9 h-9 rounded-full bg-sky-100 border-2 border-sky-400 flex items-center justify-center text-lg shrink-0">
+        🩺
+      </div>
+      <div>
+        <div class="flex items-center gap-1.5">
+          <span id="hud-role-title" class="text-xs sm:text-sm font-extrabold text-slate-800">Attending Doctor (MD)</span>
+          <span id="hud-rank-badge" class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-mono-med font-bold">LVL 1</span>
+        </div>
+        <div class="flex items-center gap-2 mt-0.5">
+          <div class="w-24 sm:w-28 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+            <div id="hud-xp-bar" class="h-full bg-gradient-to-r from-blue-500 to-emerald-500 transition-all duration-300" style="width: 25%"></div>
+          </div>
+          <span id="hud-objective" class="text-[11px] font-semibold text-slate-500 truncate max-w-[160px]">Care for patients</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Stats & Controls -->
+    <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2 sm:gap-3 pointer-events-auto">
+      <div class="text-center px-1">
+        <div class="text-[10px] uppercase tracking-wider font-bold text-slate-400">Rep</div>
+        <div id="hud-reputation" class="text-xs sm:text-sm font-extrabold text-emerald-600 font-mono-med">95%</div>
+      </div>
+      <div class="h-6 w-px bg-slate-200"></div>
+      <div class="text-center px-1">
+        <div class="text-[10px] uppercase tracking-wider font-bold text-slate-400">Treated</div>
+        <div id="hud-treated" class="text-xs sm:text-sm font-extrabold text-blue-600 font-mono-med">0</div>
+      </div>
+      <div class="h-6 w-px bg-slate-200"></div>
+      <button id="btn-switch-role" class="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-xs font-bold shadow-sm transition cursor-pointer">
+        Switch Role
+      </button>
+      <button id="btn-sound" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer" title="Toggle Audio">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- NON-BLOCKING TOAST NOTIFICATIONS -->
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex flex-col items-center gap-1.5"></div>
+
+  <!-- BOTTOM-LEFT: PAGER FEED & FPV CONTROLS HINT -->
+  <div class="fixed bottom-3 left-3 z-20 w-72 sm:w-80 flex flex-col gap-2 pointer-events-none">
+    <!-- Live Pager Feed -->
+    <div class="glass-panel rounded-2xl p-3 pointer-events-auto hidden sm:block">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+          Hospital Pager &amp; NPCs
+        </span>
+        <span id="hud-patient-count" class="text-[10px] font-mono-med font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">0 Active</span>
+      </div>
+      <div id="pager-feed" class="h-20 overflow-y-auto space-y-1 text-[11px] text-slate-600 pr-1"></div>
+    </div>
+
+    <!-- FPV Control Pill -->
+    <div class="glass-dark text-slate-200 rounded-2xl px-3.5 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
+      <span><b class="text-white">WASD / Arrows</b> Walk</span>
+      <span><b class="text-white">Click / Drag</b> Look</span>
+      <span><b class="text-sky-400">E / Click</b> Interact</span>
+    </div>
+  </div>
+
+  <!-- BOTTOM-RIGHT: 2D DIAGRAM MINIMAP (EXACT HOSPITAL LAYOUT FROM SCREENSHOT) -->
+  <div class="fixed bottom-3 right-3 z-20 glass-dark rounded-2xl p-2.5 pointer-events-auto">
+    <div class="flex items-center justify-between px-1 mb-1">
+      <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">Hospital Floor Map</span>
+      <span id="minimap-wing-label" class="text-[10px] font-mono-med font-bold text-sky-400">CENTRAL HUB</span>
+    </div>
+    <canvas id="minimap-canvas" width="270" height="156" class="rounded-xl bg-[#0b111e] border border-slate-700/80 block cursor-pointer" title="Click to toggle expanded map"></canvas>
+  </div>
+
+  <!-- FIRST-PERSON BEDSIDE PATIENT CHART / NPC DIALOGUE MODAL -->
+  <div id="interaction-modal" class="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div id="interaction-card" class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 animate-pop max-h-[90vh] overflow-y-auto">
+      <!-- Populated dynamically when pressing E or clicking a Patient / Staff / Visitor -->
+    </div>
+  </div>
+
+  <!-- ROLE ASSIGNMENT MODAL (ON START & ROLE SWITCH) -->
+  <div id="role-modal" class="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl border border-slate-100 animate-pop max-h-[92vh] overflow-y-auto">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+        <div>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+            ☀️ Sunny Morning Shift • 3D First-Person Mode
+          </span>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 mt-1">Suncrest Medical Center</h2>
+          <p class="text-xs sm:text-sm text-slate-500">Get assigned a hospital role and walk the sunlit corridors in first person.</p>
+        </div>
+        <button id="btn-random-role" class="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-emerald-500 hover:from-blue-500 hover:to-emerald-400 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-blue-500/25 transition cursor-pointer flex items-center gap-1.5">
+          <span>🎲 Random Shift Assignment</span>
+        </button>
+      </div>
+
+      <div id="role-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 my-5"></div>
+
       <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-        <span class="text-xs text-slate-400">Moving your mouse looks around automatically; press E or Click to interact.</span>
+        <span class="text-xs text-slate-400">Tip: Click the 3D view after entering to lock mouse look (or drag to look around).</span>
         <button id="btn-start-shift" class="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
-<!-- ... existing code ... -->
-      state.keys = {};
-      state.isPointerLocked = false;
-      state.pointerLockBlocked = false;
-      state.isDraggingLook = false;
-      state.lastMouseX = null;
-      state.lastMouseY = null;
+          Start Shift in 3D →
+        </button>
+      </div>
+    </div>
+  </div>
 
-      state.patients = [];
-<!-- ... existing code ... -->
+  <script>
+    /**
+     * SUNCREST MEDICAL CENTER — 3D FIRST-PERSON HOSPITAL SIMULATION & RPG
+     *
+     * Architecture Overview:
+     * 1. Exact Spatial Layout from Reference Diagram:
+     *    - Coordinates in 3D world space (1 map unit = 0.16 meters, centered at H = (0, 0)):
+     *      * H (Central Glass-Domed Atrium) at (0, 0)
+     *      * Pink Wing (Top-Left): L&D -> POSTPARTUM -> PEDS
+     *      * Cyan Wing (Top-Center): OR -> CATH
+     *      * Orange Wing (Top-Right): SDU -> TELE -> OBS -> MED-SURG
+     *      * Red Wing (Right then Down): ICU -> CCU -> NICU -> PICU -> BURN -> BIO
+     *      * Green Wing (Left then Down): ONC -> PSYCH -> DIALYSIS -> REHAB
+     *      * Yellow Wing (Bottom-Left): ER
+     *      * Purple Wing (Bottom-Center): HOSPICE -> MORGUE
+     * 2. Navigable 3D Floorplan & Collision System:
+     *    - Every ward is a walkable architectural room (approx 11m x 11m) with glass walls,
+     *      color-coded floor guide lines, overhead glowing ward signs, medical beds, monitors,
+     *      and panoramic courtyard windows overlooking green grass, trees, and sunny blue sky.
+     *    - Corridors connect every pair of linked wards seamlessly with walkable bounding boxes
+     *      so the player and 3D NPCs never clip through outer walls.
+     * 3. Living 3D NPCs & Interactive Care:
+     *    - Articulated 3D Doctors, Nurses, Visitors, and Bedridden/Walking Patients with floating
+     *      canvas sprite nameplates and live status badges.
+     *    - Raycast crosshair targeting: look at any patient, bed monitor, or NPC within 5.5m and
+     *      press E (or click) to open their interactive First-Person Bedside Chart or Dialogue.
+     */
+
+    const STORAGE_KEY = 'suncrest_3d_fpv_career_v1';
+
+    // =========================================================================
+    // 1. HOSPITAL LAYOUT TOPOLOGY (EXACT MATCH TO USER'S METRO DIAGRAM)
+    // =========================================================================
+    const WING_PALETTE = {
+      hub:    { hex: 0x2563eb, css: '#2563eb', light: '#dbeafe', label: 'CENTRAL HUB' },
+      pink:   { hex: 0xf472b6, css: '#f472b6', light: '#fce7f3', label: 'MATERNAL / PEDS' },
+      cyan:   { hex: 0x38bdf8, css: '#38bdf8', light: '#e0f2fe', label: 'SURGICAL WING' },
+      orange: { hex: 0xfb923c, css: '#fb923c', light: '#ffedd5', label: 'INPATIENT WING' },
+      red:    { hex: 0xef476f, css: '#ef476f', light: '#ffe4e6', label: 'CRITICAL CARE' },
+      green:  { hex: 0x4ade80, css: '#4ade80', light: '#dcfce7', label: 'SPECIALTY / REHAB' },
+      yellow: { hex: 0xfacc15, css: '#facc15', light: '#fef9c3', label: 'EMERGENCY WING' },
+      purple: { hex: 0xa78bfa, css: '#a78bfa', light: '#ede9fe', label: 'PALLIATIVE WING' }
+    };
+
+    // World coordinates (x, z) arranged identically to the reference diagram!
+    // Minimap uses (mx, mz) directly mapped from (x, z).
+    const WARDS = {
+      'H': {
+        id: 'H', label: 'H', title: 'Main Skylight Atrium (H)', wing: 'hub',
+        x: 0, z: 0, halfSize: 8.5, isHub: true,
+        neighbors: ['L&D', 'OR', 'SDU', 'ICU', 'ONC', 'ER', 'HOSPICE']
+      },
+
+      // PINK WING (Top-Left: L&D -> POSTPARTUM -> PEDS)
+      'L&D': {
+        id: 'L&D', label: 'L&D', title: 'Labor & Delivery', wing: 'pink',
+        x: -16, z: -15, halfSize: 5.5,
+        neighbors: ['H', 'POSTPARTUM']
+      },
+      'POSTPARTUM': {
+        id: 'POSTPARTUM', label: 'POSTPARTUM', title: 'Postpartum Care', wing: 'pink',
+        x: -33, z: -28, halfSize: 5.5,
+        neighbors: ['L&D', 'PEDS']
+      },
+      'PEDS': {
+        id: 'PEDS', label: 'PEDS', title: 'Pediatrics Ward', wing: 'pink',
+        x: -52, z: -28, halfSize: 5.5,
+        neighbors: ['POSTPARTUM']
+      },
+
+      // CYAN WING (Top-Center: OR -> CATH)
+      'OR': {
+        id: 'OR', label: 'OR', title: 'Operating Room', wing: 'cyan',
+        x: 0, z: -18, halfSize: 5.5,
+        neighbors: ['H', 'CATH']
+      },
+      'CATH': {
+        id: 'CATH', label: 'CATH', title: 'Catheterization Lab', wing: 'cyan',
+        x: 0, z: -34, halfSize: 5.5,
+        neighbors: ['OR']
+      },
+
+      // ORANGE WING (Top-Right: SDU -> TELE -> OBS -> MED-SURG)
+      'SDU': {
+        id: 'SDU', label: 'SDU', title: 'Step-Down Unit', wing: 'orange',
+        x: 16, z: -15, halfSize: 5.5,
+        neighbors: ['H', 'TELE']
+      },
+      'TELE': {
+        id: 'TELE', label: 'TELE', title: 'Telemetry Unit', wing: 'orange',
+        x: 31, z: -28, halfSize: 5.5,
+        neighbors: ['SDU', 'OBS']
+      },
+      'OBS': {
+        id: 'OBS', label: 'OBS', title: 'Observation Unit', wing: 'orange',
+        x: 47, z: -28, halfSize: 5.5,
+        neighbors: ['TELE', 'MED-SURG']
+      },
+      'MED-SURG': {
+        id: 'MED-SURG', label: 'MED-SURG', title: 'Medical-Surgical Ward', wing: 'orange',
+        x: 64, z: -28, halfSize: 5.5,
+        neighbors: ['OBS']
+      },
+
+      // RED WING (Right then Straight Down: ICU -> CCU -> NICU -> PICU -> BURN -> BIO)
+      'ICU': {
+        id: 'ICU', label: 'ICU', title: 'Intensive Care Unit', wing: 'red',
+        x: 20, z: 0, halfSize: 5.5,
+        neighbors: ['H', 'CCU']
+      },
+      'CCU': {
+        id: 'CCU', label: 'CCU', title: 'Coronary Care Unit', wing: 'red',
+        x: 37, z: 0, halfSize: 5.5,
+        neighbors: ['ICU', 'NICU']
+      },
+      'NICU': {
+        id: 'NICU', label: 'NICU', title: 'Neonatal ICU', wing: 'red',
+        x: 54, z: 0, halfSize: 5.5,
+        neighbors: ['CCU', 'PICU']
+      },
+      'PICU': {
+        id: 'PICU', label: 'PICU', title: 'Pediatric ICU', wing: 'red',
+        x: 54, z: 15, halfSize: 5.5,
+        neighbors: ['NICU', 'BURN']
+      },
+      'BURN': {
+        id: 'BURN', label: 'BURN', title: 'Burn Trauma Center', wing: 'red',
+        x: 54, z: 30, halfSize: 5.5,
+        neighbors: ['PICU', 'BIO']
+      },
+      'BIO': {
+        id: 'BIO', label: 'BIO', title: 'Biocontainment Unit', wing: 'red',
+        x: 54, z: 45, halfSize: 5.5,
+        neighbors: ['BURN']
+      },
+
+      // GREEN WING (Left then Down: ONC -> PSYCH -> DIALYSIS -> REHAB)
+      'ONC': {
+        id: 'ONC', label: 'ONC', title: 'Oncology Center', wing: 'green',
+        x: -20, z: 0, halfSize: 5.5,
+        neighbors: ['H', 'PSYCH']
+      },
+      'PSYCH': {
+        id: 'PSYCH', label: 'PSYCH', title: 'Behavioral Health', wing: 'green',
+        x: -37, z: 0, halfSize: 5.5,
+        neighbors: ['ONC', 'DIALYSIS']
+      },
+      'DIALYSIS': {
+        id: 'DIALYSIS', label: 'DIALYSIS', title: 'Renal Dialysis Unit', wing: 'green',
+        x: -47, z: 16, halfSize: 5.5,
+        neighbors: ['PSYCH', 'REHAB']
+      },
+      'REHAB': {
+        id: 'REHAB', label: 'REHAB', title: 'Physical Rehabilitation', wing: 'green',
+        x: -47, z: 32, halfSize: 5.5,
+        neighbors: ['DIALYSIS']
+      },
+
+      // YELLOW WING (Bottom-Left Diagonal: ER)
+      'ER': {
+        id: 'ER', label: 'ER', title: 'Emergency Room', wing: 'yellow',
+        x: -18, z: 19, halfSize: 6.0,
+        neighbors: ['H']
+      },
+
+      // PURPLE WING (Bottom-Center Straight Down: HOSPICE -> MORGUE)
+      'HOSPICE': {
+        id: 'HOSPICE', label: 'HOSPICE', title: 'Palliative & Hospice Care', wing: 'purple',
+        x: 0, z: 19, halfSize: 5.5,
+        neighbors: ['H', 'MORGUE']
+      },
+      'MORGUE': {
+        id: 'MORGUE', label: 'MORGUE', title: 'Pathology & Forensics', wing: 'purple',
+        x: 0, z: 35, halfSize: 5.5,
+        neighbors: ['HOSPICE']
+      }
+    };
+
+    const CORRIDORS = [
+      ['H', 'L&D'], ['L&D', 'POSTPARTUM'], ['POSTPARTUM', 'PEDS'],
+      ['H', 'OR'], ['OR', 'CATH'],
+      ['H', 'SDU'], ['SDU', 'TELE'], ['TELE', 'OBS'], ['OBS', 'MED-SURG'],
+      ['H', 'ICU'], ['ICU', 'CCU'], ['CCU', 'NICU'], ['NICU', 'PICU'], ['PICU', 'BURN'], ['BURN', 'BIO'],
+      ['H', 'ONC'], ['ONC', 'PSYCH'], ['PSYCH', 'DIALYSIS'], ['DIALYSIS', 'REHAB'],
+      ['H', 'ER'],
+      ['H', 'HOSPICE'], ['HOSPICE', 'MORGUE']
+    ];
+
+    // =========================================================================
+    // 2. ASSIGNABLE ROLES & MEDICAL CASES
+    // =========================================================================
+    const ROLES = {
+      doctor: {
+        id: 'doctor',
+        title: 'Attending Doctor (MD)',
+        short: 'Doctor',
+        avatar: '🩺',
+        badgeBg: 'bg-blue-100 text-blue-800',
+        homeWard: 'H',
+        specialty: 'Full clinical diagnostics, OR/CATH surgeries, ICU/CCU management & discharges.',
+        perk: '+35% XP on complex diagnoses & surgeries'
+      },
+      nurse: {
+        id: 'nurse',
+        title: 'Registered Nurse (RN)',
+        short: 'Nurse',
+        avatar: '💉',
+        badgeBg: 'bg-emerald-100 text-emerald-800',
+        homeWard: 'MED-SURG',
+        specialty: 'Bedside vitals stabilization, IV medications, L&D/PEDS & step-down care.',
+        perk: '2x faster vitals & comfort recovery'
+      },
+      paramedic: {
+        id: 'paramedic',
+        title: 'Trauma & ER Paramedic',
+        short: 'Paramedic',
+        avatar: '🚑',
+        badgeBg: 'bg-amber-100 text-amber-800',
+        homeWard: 'ER',
+        specialty: 'Rapid emergency triage, trauma stabilization in ER/BURN & urgent transfers.',
+        perk: '+25% faster walking speed across corridors'
+      },
+      lab: {
+        id: 'lab',
+        title: 'Diagnostic & Lab Specialist',
+        short: 'Lab Tech',
+        avatar: '🔬',
+        badgeBg: 'bg-sky-100 text-sky-800',
+        homeWard: 'BIO',
+        specialty: 'STAT blood panels, imaging & infectious/oncology pathology workups.',
+        perk: 'Instant diagnostic clarity on first exam'
+      },
+      therapist: {
+        id: 'therapist',
+        title: 'Rehab & Care Therapist',
+        short: 'Therapist',
+        avatar: '🌿',
+        badgeBg: 'bg-green-100 text-green-800',
+        homeWard: 'REHAB',
+        specialty: 'Physical therapy in REHAB, Postpartum support, Psych & Hospice comfort.',
+        perk: '+50% Hospital Reputation from patient & visitor care'
+      }
+    };
+
+    const MEDICAL_CASES = [
+      { condition: 'Acute Appendicitis', symptoms: 'Right lower abdominal pain, fever 100.9°F', ward: 'ER', nextWard: 'OR', severity: 'Moderate', bpm: 106 },
+      { condition: 'Coronary Artery Blockage', symptoms: 'Chest tightness, elevated troponin', ward: 'CCU', nextWard: 'CATH', severity: 'High', bpm: 118 },
+      { condition: 'Full-Term Labor', symptoms: 'Regular contractions, fetal heart rate steady', ward: 'L&D', nextWard: 'POSTPARTUM', severity: 'Routine', bpm: 92 },
+      { condition: 'Pediatric Asthma Flare', symptoms: 'Wheezing, mild hypoxia (SpO2 91%)', ward: 'PEDS', nextWard: 'OBS', severity: 'Moderate', bpm: 120 },
+      { condition: 'Post-Op Knee Mobility', symptoms: 'Recovering joint flexion, steady vitals', ward: 'REHAB', nextWard: 'MED-SURG', severity: 'Routine', bpm: 74 },
+      { condition: 'Thermal Forearm Burn', symptoms: '2nd-degree burn blisters, dehydration', ward: 'BURN', nextWard: 'SDU', severity: 'High', bpm: 112 },
+      { condition: 'Viral Respiratory Isolation', symptoms: 'High fever, dry cough, HEPA isolation', ward: 'BIO', nextWard: 'TELE', severity: 'High', bpm: 108 },
+      { condition: 'Acute Stress & Exhaustion', symptoms: 'Hyperventilation, insomnia, anxiety', ward: 'PSYCH', nextWard: 'OBS', severity: 'Moderate', bpm: 104 },
+      { condition: 'Renal Fluid Overload', symptoms: 'Elevated creatinine, lower limb edema', ward: 'DIALYSIS', nextWard: 'MED-SURG', severity: 'Moderate', bpm: 88 },
+      { condition: 'Critical Respiratory Support', symptoms: 'Post-trauma ventilator weaning', ward: 'ICU', nextWard: 'SDU', severity: 'High', bpm: 98 },
+      { condition: 'Targeted Chemo Infusion', symptoms: 'Cycle #3 infusion & hydration check', ward: 'ONC', nextWard: 'OBS', severity: 'Routine', bpm: 78 }
+    ];
+
+    const PATIENT_NAMES = [
+      'Maya Patel', 'Liam Rivera', 'Elena Chen', 'Noah Bennett', 'Priya Nair',
+      'Marcus Okafor', 'Sofia Morales', 'Lucas Kim', 'Amina Hassan', 'Caleb Brooks',
+      'Hannah Sullivan', 'Devon Alvarez'
+    ];
+
+    // =========================================================================
+    // 3. WEB AUDIO SOUND EFFECTS
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      }
+      tone(freq, dur = 0.12, type = 'sine', vol = 0.06, delay = 0) {
+        if (this.muted) return;
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(vol, now + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        } catch (e) {}
+      }
+      step() { this.tone(135 + Math.random() * 25, 0.05, 'triangle', 0.025, 0); }
+      click() { this.tone(520, 0.06, 'sine', 0.04, 0); }
+      chime() { this.tone(587.33, 0.14, 'sine', 0.06, 0); this.tone(880, 0.22, 'sine', 0.06, 0.08); }
+      success() {
+        this.tone(523.25, 0.12, 'triangle', 0.07, 0);
+        this.tone(659.25, 0.12, 'triangle', 0.07, 0.07);
+        this.tone(783.99, 0.22, 'triangle', 0.08, 0.14);
+      }
+    }
+    const sfx = new SoundEngine();
+
+    // =========================================================================
+    // 4. GAME STATE & PERSISTENCE
+    // =========================================================================
+    const state = {
+      roleId: 'doctor',
+      xp: 25,
+      rank: 1,
+      reputation: 95,
+      treated: 0,
+      simMinutes: 8 * 60, // 8:00 AM sunny morning
+      currentWardId: 'H',
+
+      // First-person player transform
+      player: {
+        x: 0,
+        y: 1.72, // Eye height in meters
+        z: 2.5,
+        yaw: 0,   // Looking toward -Z (OR / North)
+        pitch: -0.04,
+        bobPhase: 0,
+        stepTimer: 0
+      },
+
+      keys: {},
+      isPointerLocked: false,
+      isDraggingLook: false,
+      lastMouseX: 0,
+      lastMouseY: 0,
+
+      patients: [],
+      staffNPCs: [],
+      visitors: [],
+      pagerLogs: [],
+      hoveredTarget: null, // Currently targeted 3D interactive object
+      modalOpen: true
+    };
+
+    function saveCareer() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          roleId: state.roleId,
+          xp: state.xp,
+          rank: state.rank,
+          reputation: state.reputation,
+          treated: state.treated
+        }));
+      } catch (e) {}
+    }
+
+    function loadCareer() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const d = JSON.parse(raw);
+          if (d.roleId && ROLES[d.roleId]) state.roleId = d.roleId;
+          if (typeof d.xp === 'number') state.xp = d.xp;
+          if (typeof d.rank === 'number') state.rank = d.rank;
+          if (typeof d.reputation === 'number') state.reputation = d.reputation;
+          if (typeof d.treated === 'number') state.treated = d.treated;
+        }
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 5. THREE.JS 3D SCENE, SUNNY WEATHER & HOSPITAL ARCHITECTURE
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x93d5ff); // Bright sunny sky blue
+    scene.fog = new THREE.FogExp2(0xd9f2ff, 0.0065);
+
+    const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 260);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.appendChild(renderer.domElement);
+
+    // Sunny Daylight Lighting Setup
+    const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x86efac, 0.95);
+    hemiLight.position.set(0, 40, 0);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.25);
+    sunLight.position.set(-45, 75, -35);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 190;
+    const dShadow = 85;
+    sunLight.shadow.camera.left = -dShadow;
+    sunLight.shadow.camera.right = dShadow;
+    sunLight.shadow.camera.top = dShadow;
+    sunLight.shadow.camera.bottom = -dShadow;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    // Helper: Create crisp CanvasTexture for Wall Signs & Floating Nameplates
+    function makeTextTexture(text, subtext, bgColor, textColor = '#0f172a', borderColor = null) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 160;
+      const g = c.getContext('2d');
+
+      g.fillStyle = bgColor;
+      g.beginPath();
+      g.roundRect(8, 8, c.width - 16, c.height - 16, 28);
+      g.fill();
+
+      if (borderColor) {
+        g.strokeStyle = borderColor;
+        g.lineWidth = 10;
+        g.stroke();
+      }
+
+      g.fillStyle = textColor;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      if (subtext) {
+        g.font = '800 54px Inter, sans-serif';
+        g.fillText(text, c.width / 2, 62);
+        g.font = '600 26px Inter, sans-serif';
+        g.globalAlpha = 0.85;
+        g.fillText(subtext, c.width / 2, 118);
+      } else {
+        g.font = '800 66px Inter, sans-serif';
+        g.fillText(text, c.width / 2, c.height / 2 + 2);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // Track all interactive 3D meshes for crosshair raycasting
+    const interactables = [];
+    // Track swaying trees & clouds for sunny weather animation
+    const animatedFoliage = [];
+    const animatedClouds = [];
+
+    // Materials
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.05 });
+    const ceilingMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.32,
+      roughness: 0.1,
+      metalness: 0.05
+    });
+    const wallSolidMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 });
+
+    // Build Sunny Outdoor Lawn, Sun Disc, Drifting Clouds & Courtyard Trees
+    function buildSunnyEnvironment() {
+      // Lush green grass lawn outside the glass walls
+      const lawnGeo = new THREE.PlaneGeometry(360, 360);
+      const lawnMat = new THREE.MeshStandardMaterial({ color: 0x6ee7b7, roughness: 0.85 });
+      const lawn = new THREE.Mesh(lawnGeo, lawnMat);
+      lawn.rotation.x = -Math.PI / 2;
+      lawn.position.y = -0.06;
+      lawn.receiveShadow = true;
+      scene.add(lawn);
+
+      // Warm Golden Sun Sphere in the sky
+      const sunGeo = new THREE.SphereGeometry(9, 24, 24);
+      const sunMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+      sunMesh.position.set(-75, 95, -65);
+      scene.add(sunMesh);
+
+      // Fluffy White Clouds drifting in the sky
+      const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+      for (let i = 0; i < 16; i++) {
+        const group = new THREE.Group();
+        const puffs = 3 + Math.floor(Math.random() * 3);
+        for (let p = 0; p < puffs; p++) {
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(3.2 + Math.random() * 2.2, 12, 12), cloudMat);
+          puff.position.set(p * 3.1, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 2.2);
+          puff.scale.y = 0.65;
+          group.add(puff);
+        }
+        group.position.set(-110 + Math.random() * 220, 36 + Math.random() * 14, -95 + Math.random() * 190);
+        scene.add(group);
+        animatedClouds.push({ mesh: group, speed: 0.8 + Math.random() * 0.9 });
+      }
+
+      // Courtyard Trees placed safely outside hospital wards and corridors
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 });
+      const leafMat1 = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7 });
+      const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.65 });
+
+      const treeSpots = [
+        [-11, -7], [11, -7], [-10, 9], [10, 9],
+        [-26, -12], [-42, -14], [24, -12], [42, -14],
+        [28, 12], [42, 14], [42, 32], [-28, 13], [-34, 26],
+        [-11, 31], [11, 31], [14, -30], [-14, -30]
+      ];
+
+      treeSpots.forEach(([tx, tz], idx) => {
+        const tree = new THREE.Group();
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 2.4, 8), trunkMat);
+        trunk.position.y = 1.2;
+        trunk.castShadow = true;
+        tree.add(trunk);
+
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.3, 1), idx % 2 === 0 ? leafMat1 : leafMat2);
+        crown.position.y = 3.7;
+        crown.castShadow = true;
+        tree.add(crown);
+
+        tree.position.set(tx, 0, tz);
+        scene.add(tree);
+        animatedFoliage.push({ mesh: crown, phase: idx * 0.9 });
+      });
+    }
+
+    // Build all 23 Hospital Wards, Corridors, Color-Coded Floor Lines, Skylights & Props
+    function buildHospitalArchitecture() {
+      const wallHeight = 4.2;
+      const corridorWidth = 4.6;
+
+      // 1. Build Corridors connecting wards
+      CORRIDORS.forEach(([idA, idB]) => {
+        const a = WARDS[idA];
+        const b = WARDS[idB];
+        const wingKey = idA === 'H' ? b.wing : a.wing;
+        const wingColor = WING_PALETTE[wingKey];
+
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        const angle = Math.atan2(dx, dz);
+        const midX = (a.x + b.x) / 2;
+        const midZ = (a.z + b.z) / 2;
+
+        const corrGroup = new THREE.Group();
+        corrGroup.position.set(midX, 0, midZ);
+        corrGroup.rotation.y = angle;
+
+        // Corridor Floor
+        const cFloor = new THREE.Mesh(new THREE.BoxGeometry(corridorWidth, 0.12, len), floorMat);
+        cFloor.position.y = 0.01;
+        cFloor.receiveShadow = true;
+        corrGroup.add(cFloor);
+
+        // Glowing Color-Coded Metro Guide Line embedded in the center of the floor!
+        const guideMat = new THREE.MeshStandardMaterial({
+          color: wingColor.hex,
+          emissive: wingColor.hex,
+          emissiveIntensity: 0.28,
+          roughness: 0.3
+        });
+        const guideLine = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.14, len), guideMat);
+        guideLine.position.y = 0.015;
+        corrGroup.add(guideLine);
+
+        // Sunlit Glass Skylight Ceiling over Corridor
+        const skylight = new THREE.Mesh(new THREE.BoxGeometry(corridorWidth, 0.12, len), glassMat);
+        skylight.position.y = wallHeight;
+        corrGroup.add(skylight);
+
+        // Side Glass Walls along Corridor (skipping inside ward interiors)
+        const innerLen = Math.max(1, len - (a.halfSize + b.halfSize) * 0.75);
+        const leftGlass = new THREE.Mesh(new THREE.BoxGeometry(0.14, wallHeight, innerLen), glassMat);
+        leftGlass.position.set(-corridorWidth / 2, wallHeight / 2, 0);
+        corrGroup.add(leftGlass);
+
+        const rightGlass = new THREE.Mesh(new THREE.BoxGeometry(0.14, wallHeight, innerLen), glassMat);
+        rightGlass.position.set(corridorWidth / 2, wallHeight / 2, 0);
+        corrGroup.add(rightGlass);
+
+        // Overhead Directional Sign facing incoming traffic
+        const signTex = makeTextTexture(b.label, b.title, '#ffffff', '#0f172a', wingColor.css);
+        const signMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.6, 0.82),
+          new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
+        );
+        signMesh.position.set(0, 3.35, -len / 2 + a.halfSize + 1.4);
+        corrGroup.add(signMesh);
+
+        scene.add(corrGroup);
+      });
+
+      // 2. Build Each Ward Pavilion Room
+      Object.values(WARDS).forEach(ward => {
+        const wingColor = WING_PALETTE[ward.wing];
+        const size = ward.halfSize * 2;
+        const roomGroup = new THREE.Group();
+        roomGroup.position.set(ward.x, 0, ward.z);
+
+        // Floor slab
+        const rFloor = new THREE.Mesh(new THREE.BoxGeometry(size, 0.14, size), floorMat);
+        rFloor.position.y = 0.01;
+        rFloor.receiveShadow = true;
+        roomGroup.add(rFloor);
+
+        // Color-coded architectural border trim around room floor
+        const trimMat = new THREE.MeshStandardMaterial({
+          color: wingColor.hex,
+          emissive: wingColor.hex,
+          emissiveIntensity: 0.18
+        });
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(size + 0.3, 0.12, size + 0.3), trimMat);
+        trim.position.y = 0.005;
+        roomGroup.add(trim);
+
+        // Ceiling (Glass Skylight dome/roof on H hub & sunlit ceiling on wards)
+        const roofMat = ward.isHub ? glassMat : ceilingMat;
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(size, 0.16, size), roofMat);
+        roof.position.y = wallHeight;
+        roomGroup.add(roof);
+
+        // Build Perimeter Walls with Open Doorways wherever a neighbor corridor connects!
+        const sides = [
+          { name: 'N', dx: 0, dz: -1, x: 0, z: -ward.halfSize, rotY: 0 },
+          { name: 'S', dx: 0, dz: 1, x: 0, z: ward.halfSize, rotY: Math.PI },
+          { name: 'E', dx: 1, dz: 0, x: ward.halfSize, z: 0, rotY: -Math.PI / 2 },
+          { name: 'W', dx: -1, dz: 0, x: -ward.halfSize, z: 0, rotY: Math.PI / 2 }
+        ];
+
+        sides.forEach(side => {
+          // Check if any neighbor lies roughly in this cardinal/diagonal direction
+          const hasOpening = ward.neighbors.some(nId => {
+            const n = WARDS[nId];
+            const vx = n.x - ward.x;
+            const vz = n.z - ward.z;
+            const len = Math.hypot(vx, vz) || 1;
+            const dot = (vx / len) * side.dx + (vz / len) * side.dz;
+            return dot > 0.45;
+          });
+
+          if (!hasOpening) {
+            // Panoramic Windowed Wall letting in sunny courtyard light
+            const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(size, 1.1, 0.22), wallSolidMat);
+            lowerWall.position.set(side.x, 0.55, side.z);
+            lowerWall.rotation.y = side.rotY;
+            roomGroup.add(lowerWall);
+
+            const windowPane = new THREE.Mesh(new THREE.BoxGeometry(size - 0.6, 2.3, 0.1), glassMat);
+            windowPane.position.set(side.x, 2.25, side.z);
+            windowPane.rotation.y = side.rotY;
+            roomGroup.add(windowPane);
+
+            const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(size, 0.8, 0.24), trimMat);
+            headerBeam.position.set(side.x, 3.8, side.z);
+            headerBeam.rotation.y = side.rotY;
+            roomGroup.add(headerBeam);
+          } else {
+            // Doorway Archway with wide 4.8m opening so player & NPCs walk freely
+            const pillarW = (size - 4.8) / 2;
+            if (pillarW > 0.3) {
+              const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(pillarW, wallHeight, 0.22), wallSolidMat);
+              leftPillar.position.set(side.x, wallHeight / 2, side.z);
+              leftPillar.rotation.y = side.rotY;
+              leftPillar.translateX(-(2.4 + pillarW / 2));
+              roomGroup.add(leftPillar);
+
+              const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(pillarW, wallHeight, 0.22), wallSolidMat);
+              rightPillar.position.set(side.x, wallHeight / 2, side.z);
+              rightPillar.rotation.y = side.rotY;
+              rightPillar.translateX(2.4 + pillarW / 2);
+              roomGroup.add(rightPillar);
+            }
+
+            const lintel = new THREE.Mesh(new THREE.BoxGeometry(size, 0.75, 0.24), trimMat);
+            lintel.position.set(side.x, 3.82, side.z);
+            lintel.rotation.y = side.rotY;
+            roomGroup.add(lintel);
+          }
+        });
+
+        // Floating Ward Banner inside the center of each room
+        const bannerTex = makeTextTexture(
+          ward.isHub ? 'H — MAIN ATRIUM' : ward.label,
+          ward.title,
+          ward.isHub ? '#2563eb' : '#ffffff',
+          ward.isHub ? '#ffffff' : '#0f172a',
+          wingColor.css
+        );
+        const banner = new THREE.Mesh(
+          new THREE.PlaneGeometry(ward.isHub ? 4.4 : 3.4, ward.isHub ? 1.35 : 1.05),
+          new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide })
+        );
+        banner.position.set(0, 3.35, 0);
+        roomGroup.add(banner);
+
+        // Special Interior Furnishings
+        if (ward.isHub) {
+          // Central Blue 'H' Floor Emblem matching the screenshot!
+          const emblemTex = makeTextTexture('H', null, '#2563eb', '#ffffff', '#ffffff');
+          const emblem = new THREE.Mesh(
+            new THREE.PlaneGeometry(5.6, 5.6),
+            new THREE.MeshBasicMaterial({ map: emblemTex })
+          );
+          emblem.rotation.x = -Math.PI / 2;
+          emblem.position.y = 0.09;
+          roomGroup.add(emblem);
+
+          // Corner indoor potted plants in the sunlit atrium
+          const potMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+          const plantMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.7 });
+          [[-6.5, -6.5], [6.5, -6.5], [-6.5, 6.5], [6.5, 6.5]].forEach(([px, pz]) => {
+            const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 0.7, 12), potMat);
+            pot.position.set(px, 0.35, pz);
+            roomGroup.add(pot);
+            const leaves = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 10), plantMat);
+            leaves.position.set(px, 1.15, pz);
+            roomGroup.add(leaves);
+          });
+        } else {
+          // Add 2 Hospital Beds & Vital Signs Monitors per Ward Room
+          [-2.6, 2.6].forEach((bx, bIdx) => {
+            const bedGroup = new THREE.Group();
+            bedGroup.position.set(bx, 0, -2.2);
+
+            const frame = new THREE.Mesh(
+              new THREE.BoxGeometry(1.35, 0.55, 2.3),
+              new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.3, roughness: 0.4 })
+            );
+            frame.position.y = 0.32;
+            frame.castShadow = true;
+            bedGroup.add(frame);
+
+            const mattress = new THREE.Mesh(
+              new THREE.BoxGeometry(1.22, 0.22, 2.15),
+              new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 })
+            );
+            mattress.position.y = 0.66;
+            bedGroup.add(mattress);
+
+            const blanket = new THREE.Mesh(
+              new THREE.BoxGeometry(1.25, 0.24, 1.25),
+              new THREE.MeshStandardMaterial({ color: wingColor.hex, roughness: 0.7 })
+            );
+            blanket.position.set(0, 0.67, 0.42);
+            bedGroup.add(blanket);
+
+            // Bedside Vital Signs Monitor Stand
+            const stand = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.06, 0.18, 1.45, 8),
+              new THREE.MeshStandardMaterial({ color: 0x475569 })
+            );
+            stand.position.set(0.95, 0.72, -0.75);
+            bedGroup.add(stand);
+
+            const screen = new THREE.Mesh(
+              new THREE.BoxGeometry(0.45, 0.34, 0.08),
+              new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x10b981, emissiveIntensity: 0.35 })
+            );
+            screen.position.set(0.95, 1.48, -0.75);
+            bedGroup.add(screen);
+
+            roomGroup.add(bedGroup);
+          });
+        }
+
+        scene.add(roomGroup);
+      });
+    }
+
+    // =========================================================================
+    // 6. ARTICULATED 3D NPC BUILDER (DOCTORS, NURSES, PATIENTS & VISITORS)
+    // =========================================================================
+    function createCharacterMesh(coatHex, pantsHex, skinHex, labelText, subText, badgeColor) {
+      const group = new THREE.Group();
+
+      const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.6 });
+      const coatMat = new THREE.MeshStandardMaterial({ color: coatHex, roughness: 0.5 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: pantsHex, roughness: 0.6 });
+
+      // Legs
+      const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.78, 8), pantsMat);
+      leftLeg.position.set(-0.14, 0.39, 0);
+      leftLeg.castShadow = true;
+      group.add(leftLeg);
+
+      const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.78, 8), pantsMat);
+      rightLeg.position.set(0.14, 0.39, 0);
+      rightLeg.castShadow = true;
+      group.add(rightLeg);
+
+      // Torso / Lab Coat / Scrubs
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.76, 10), coatMat);
+      torso.position.y = 1.12;
+      torso.castShadow = true;
+      group.add(torso);
+
+      // Arms
+      const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.64, 8), coatMat);
+      leftArm.position.set(-0.32, 1.12, 0);
+      group.add(leftArm);
+
+      const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.64, 8), coatMat);
+      rightArm.position.set(0.32, 1.12, 0);
+      group.add(rightArm);
+
+      // Head
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 14), skinMat);
+      head.position.y = 1.72;
+      head.castShadow = true;
+      group.add(head);
+
+      // Floating Nameplate Sprite above head
+      const tagTex = makeTextTexture(labelText, subText, 'rgba(255,255,255,0.95)', '#0f172a', badgeColor);
+      const spriteMat = new THREE.SpriteMaterial({ map: tagTex, transparent: true });
+      const sprite = new THREE.Sprite(spriteMat);
+      sprite.position.y = 2.35;
+      sprite.scale.set(2.1, 0.66, 1);
+      group.add(sprite);
+
+      return { group, leftLeg, rightLeg, leftArm, rightArm, sprite };
+    }
+
+    // =========================================================================
+    // 7. POPULATE LIVING 3D NPCS & PATIENTS
+    // =========================================================================
+    function initEntities() {
+      // 1. Hospital Staff NPCs walking & working across wings
+      const staffConfigs = [
+        { name: 'Dr. Aris Thorne', role: 'Chief Surgeon', ward: 'OR', coat: 0xffffff, pants: 0x1e3a8a, skin: 0xf1c27d, color: '#2563eb', quote: 'OR suites are prepped and sunlit!' },
+        { name: 'Dr. Mei Lin', role: 'Cardiologist', ward: 'CCU', coat: 0xffffff, pants: 0x334155, skin: 0xffdbac, color: '#ef476f', quote: 'Cardiac monitors look steady.' },
+        { name: 'Nurse Maya Cruz', role: 'Charge RN', ward: 'MED-SURG', coat: 0x10b981, pants: 0x065f46, skin: 0xd2996c, color: '#059669', quote: 'Making morning rounds on the Orange Wing.' },
+        { name: 'Nurse Leo Vance', role: 'Peds & L&D RN', ward: 'L&D', coat: 0xf472b6, pants: 0x9d174d, skin: 0xf1c27d, color: '#db2777', quote: 'Maternal and Peds wards are calm today.' },
+        { name: 'Tech Samira Shah', role: 'Lab Specialist', ward: 'BIO', coat: 0x38bdf8, pants: 0x0369a1, skin: 0xc68642, color: '#0284c7', quote: 'STAT labs are running smoothly.' },
+        { name: 'Therapist Jonah Bell', role: 'Rehab Specialist', ward: 'REHAB', coat: 0x4ade80, pants: 0x166534, skin: 0x8d5524, color: '#16a34a', quote: 'Great weather for mobility therapy!' }
+      ];
+
+      staffConfigs.forEach((cfg, idx) => {
+        const w = WARDS[cfg.ward];
+        const rig = createCharacterMesh(cfg.coat, cfg.pants, cfg.skin, cfg.name, cfg.role, cfg.color);
+        rig.group.position.set(w.x + 1.5, 0, w.z + 1.5);
+        scene.add(rig.group);
+
+        const npcObj = {
+          id: 'staff_' + idx,
+          type: 'staff',
+          name: cfg.name,
+          role: cfg.role,
+          quote: cfg.quote,
+          wardId: cfg.ward,
+          targetWardId: cfg.ward,
+          rig,
+          walkPhase: idx * 1.3,
+          waitTimer: 2 + idx * 1.5
+        };
+        state.staffNPCs.push(npcObj);
+
+        // Register torso/head as raycast interactables
+        rig.group.children.forEach(child => {
+          if (child.isMesh) {
+            child.userData = { interactType: 'staff', entity: npcObj };
+            interactables.push(child);
+          }
+        });
+      });
+
+      // 2. Friendly Visitors in Main Atrium (H) & Postpartum
+      const visitorConfigs = [
+        { name: 'Mrs. Gable', role: 'Visitor • Waiting', ward: 'H', ox: -4.2, oz: -3.8, coat: 0xfbbf24, pants: 0x78350f, skin: 0xf1c27d, quote: 'What a bright, welcoming atrium!' },
+        { name: 'Mr. Alvarez', role: 'Visitor • Family', ward: 'H', ox: 4.4, oz: 3.6, coat: 0x60a5fa, pants: 0x1e293b, skin: 0xc68642, quote: 'Thank you for taking great care of our family.' }
+      ];
+
+      visitorConfigs.forEach((vCfg, idx) => {
+        const w = WARDS[vCfg.ward];
+        const rig = createCharacterMesh(vCfg.coat, vCfg.pants, vCfg.skin, vCfg.name, vCfg.role, '#f59e0b');
+        rig.group.position.set(w.x + vCfg.ox, 0, w.z + vCfg.oz);
+        rig.group.lookAt(0, 0, 0);
+        scene.add(rig.group);
+
+        const visObj = {
+          id: 'vis_' + idx,
+          type: 'visitor',
+          name: vCfg.name,
+          quote: vCfg.quote,
+          updated: false,
+          rig
+        };
+        state.visitors.push(visObj);
+        rig.group.children.forEach(child => {
+          if (child.isMesh) {
+            child.userData = { interactType: 'visitor', entity: visObj };
+            interactables.push(child);
+          }
+        });
+      });
+
+      // 3. Seed Initial Patients across multiple wings
+      spawnPatient('ER');
+      spawnPatient('OR');
+      spawnPatient('L&D');
+      spawnPatient('ICU');
+      spawnPatient('REHAB');
+      spawnPatient('MED-SURG');
+    }
+
+    function spawnPatient(forcedWard = null) {
+      if (state.patients.length >= 12) return;
+
+      const pool = forcedWard ? MEDICAL_CASES.filter(c => c.ward === forcedWard) : MEDICAL_CASES;
+      const tpl = (pool.length ? pool : MEDICAL_CASES)[Math.floor(Math.random() * (pool.length ? pool : MEDICAL_CASES).length)];
+      const ward = WARDS[tpl.ward];
+
+      // Check how many patients are already in this ward (max 2 beds per ward)
+      const existing = state.patients.filter(p => p.wardId === tpl.ward);
+      if (existing.length >= 2) return;
+
+      const bedSlot = existing.length === 0 ? 0 : 1;
+      const bx = ward.x + (bedSlot === 0 ? -2.6 : 2.6);
+      const bz = ward.z - 2.2;
+
+      const name = PATIENT_NAMES[Math.floor(Math.random() * PATIENT_NAMES.length)];
+      const wingColor = WING_PALETTE[ward.wing];
+
+      // Create 3D Patient Mesh resting on the ward bed
+      const patientGroup = new THREE.Group();
+      patientGroup.position.set(bx, 0, bz);
+
+      const skinColors = [0xf1c27d, 0xd2996c, 0xffdbac, 0x8d5524];
+      const skinMat = new THREE.MeshStandardMaterial({ color: skinColors[Math.floor(Math.random() * skinColors.length)] });
+      const gownMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd });
+
+      // Patient reclining on mattress
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.35, 10), gownMat);
+      body.rotation.x = Math.PI / 2;
+      body.position.set(0, 0.85, 0.15);
+      patientGroup.add(body);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 14), skinMat);
+      head.position.set(0, 0.92, -0.72);
+      patientGroup.add(head);
+
+      // Floating Patient Chart Sprite above bed
+      const tagTex = makeTextTexture(name, `${ward.label} • Needs Care`, '#ffffff', '#0f172a', wingColor.css);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, transparent: true }));
+      sprite.position.set(0, 2.05, 0);
+      sprite.scale.set(2.2, 0.7, 1);
+      patientGroup.add(sprite);
+
+      // Invisible generous hit-box around bed so crosshair targeting feels effortless
+      const hitBox = new THREE.Mesh(
+        new THREE.BoxGeometry(1.9, 1.8, 2.7),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitBox.position.y = 0.9;
+      patientGroup.add(hitBox);
+
+      scene.add(patientGroup);
+
+      const patient = {
+        id: 'pat_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+        name,
+        wardId: tpl.ward,
+        bedSlot,
+        condition: tpl.condition,
+        symptoms: tpl.symptoms,
+        nextWard: tpl.nextWard,
+        severity: tpl.severity,
+        bpm: tpl.bpm,
+        vitals: 64 + Math.floor(Math.random() * 18),
+        comfort: 60 + Math.floor(Math.random() * 20),
+        diagnosed: false,
+        stabilized: false,
+        treated: false,
+        meshGroup: patientGroup,
+        sprite,
+        hitBox
+      };
+
+      hitBox.userData = { interactType: 'patient', entity: patient };
+      interactables.push(hitBox);
+
+      state.patients.push(patient);
+      addPagerLog(`New arrival: <b>${patient.name}</b> in <b>${patient.wardId}</b>.`, '🏥');
+      updateHUD();
+    }
+
+    function updatePatientSprite(p) {
+      const ward = WARDS[p.wardId];
+      const wingColor = WING_PALETTE[ward.wing];
+      const status = (p.diagnosed && p.stabilized && p.treated)
+        ? '✓ Ready for Discharge'
+        : p.diagnosed ? p.condition : 'Needs Examination';
+      p.sprite.material.map.dispose();
+      p.sprite.material.map = makeTextTexture(p.name, `${ward.label} • ${status}`, '#ffffff', '#0f172a', wingColor.css);
+      p.sprite.material.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 8. NAVIGABLE FLOORPLAN COLLISION CHECK
+    // =========================================================================
+    function isWalkablePosition(x, z) {
+      const margin = 0.65;
+      // 1. Inside any Ward Pavilion?
+      for (const w of Object.values(WARDS)) {
+        const limit = w.halfSize - margin;
+        if (Math.abs(x - w.x) <= limit && Math.abs(z - w.z) <= limit) {
+          return true;
+        }
+      }
+      // 2. Inside any Connecting Corridor?
+      const halfCorr = 2.05;
+      for (const [idA, idB] of CORRIDORS) {
+        const a = WARDS[idA];
+        const b = WARDS[idB];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const lenSq = dx * dx + dz * dz;
+        if (lenSq === 0) continue;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / lenSq));
+        const projX = a.x + t * dx;
+        const projZ = a.z + t * dz;
+        if (Math.hypot(x - projX, z - projZ) <= halfCorr) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function detectCurrentWard(x, z) {
+      let closest = 'H';
+      let bestDist = Infinity;
+      for (const w of Object.values(WARDS)) {
+        const d = Math.hypot(x - w.x, z - w.z);
+        if (d < bestDist) {
+          bestDist = d;
+          closest = w.id;
+        }
+      }
+      return closest;
+    }
+
     // =========================================================================
     // 9. FIRST-PERSON CONTROLS, RAYCAST TARGETING & INTERACTION UI
     // =========================================================================
     const raycaster = new THREE.Raycaster();
     raycaster.far = 6.2; // Interaction reach in meters
-
-    function requestFpvPointerLock() {
-      if (state.modalOpen) return;
-      if (document.pointerLockElement === renderer.domElement) {
-        state.isPointerLocked = true;
-        updatePointerLockIndicator();
-        return;
-      }
-      if (!renderer.domElement || typeof renderer.domElement.requestPointerLock !== 'function') {
-        state.pointerLockBlocked = true;
-        updatePointerLockIndicator();
-        return;
-      }
-      try {
-        const promise = renderer.domElement.requestPointerLock();
-        if (promise && typeof promise.catch === 'function') {
-          promise.catch(() => {
-            state.pointerLockBlocked = true;
-            updatePointerLockIndicator();
-          });
-        }
-      } catch (err) {
-        state.pointerLockBlocked = true;
-        updatePointerLockIndicator();
-      }
-    }
-
-    function releaseFpvPointerLock() {
-      if (document.pointerLockElement) {
-        try {
-          document.exitPointerLock();
-        } catch (err) {}
-      }
-      state.isPointerLocked = false;
-      state.isDraggingLook = false;
-      updatePointerLockIndicator();
-    }
-
-    function updatePointerLockIndicator() {
-      const badge = document.getElementById('pointer-lock-status');
-      if (!badge) return;
-      if (state.modalOpen || state.isPointerLocked) {
-        badge.classList.add('hidden');
-      } else {
-        badge.classList.remove('hidden');
-      }
-    }
-
-    function applyLookDelta(deltaX, deltaY, sensitivity = 0.0024) {
-      state.player.yaw -= deltaX * sensitivity;
-      state.player.pitch = Math.max(-0.75, Math.min(0.75, state.player.pitch - deltaY * sensitivity));
-    }
 
     window.addEventListener('keydown', e => {
       state.keys[e.code] = true;
@@ -98,72 +1314,113 @@
       state.keys[e.code] = false;
     });
 
-    // Pointer lock & immediate hover mouse-look + drag fallback for sandboxed/unlocked frames
+    // Pointer lock for true FPS mouse look + Drag fallback for trackpads
     renderer.domElement.addEventListener('mousedown', e => {
       if (state.modalOpen) return;
       sfx.init();
       state.isDraggingLook = true;
       state.lastMouseX = e.clientX;
       state.lastMouseY = e.clientY;
-      requestFpvPointerLock();
+
+      if (!state.isPointerLocked && renderer.domElement.requestPointerLock) {
+        try { renderer.domElement.requestPointerLock(); } catch (err) {}
+      }
     });
 
     window.addEventListener('mouseup', () => {
       state.isDraggingLook = false;
-      state.lastMouseX = null;
-      state.lastMouseY = null;
     });
 
     document.addEventListener('pointerlockchange', () => {
       state.isPointerLocked = document.pointerLockElement === renderer.domElement;
-      if (state.isPointerLocked) {
-        state.pointerLockBlocked = false;
-        state.lastMouseX = null;
-        state.lastMouseY = null;
-      }
-      updatePointerLockIndicator();
-    });
-
-    document.addEventListener('pointerlockerror', () => {
-      state.isPointerLocked = false;
-      state.pointerLockBlocked = true;
-      updatePointerLockIndicator();
     });
 
     window.addEventListener('mousemove', e => {
       if (state.modalOpen) return;
+      const sensitivity = 0.0024;
       if (state.isPointerLocked) {
-        applyLookDelta(e.movementX || 0, e.movementY || 0, 0.0024);
-        return;
-      }
-
-      // Immediate hover look when pointer lock is unavailable/blocked in sandboxed frames,
-      // plus smooth drag support when holding a button.
-      if (state.lastMouseX !== null && state.lastMouseY !== null) {
+        state.player.yaw -= e.movementX * sensitivity;
+        state.player.pitch = Math.max(-0.75, Math.min(0.75, state.player.pitch - e.movementY * sensitivity));
+      } else if (state.isDraggingLook) {
         const dx = e.clientX - state.lastMouseX;
         const dy = e.clientY - state.lastMouseY;
-        const scale = state.isDraggingLook ? 0.0032 : 0.0026;
-        applyLookDelta(dx, dy, scale);
+        state.lastMouseX = e.clientX;
+        state.lastMouseY = e.clientY;
+        state.player.yaw -= dx * sensitivity * 1.4;
+        state.player.pitch = Math.max(-0.75, Math.min(0.75, state.player.pitch - dy * sensitivity * 1.4));
       }
-      state.lastMouseX = e.clientX;
-      state.lastMouseY = e.clientY;
     });
 
-    // Click in FPV interacts with targeted Patient / NPC (and re-engages pointer lock if needed)
+    // Click when pointer-locked interacts with targeted Patient / NPC
     renderer.domElement.addEventListener('click', () => {
-      if (state.modalOpen) return;
-      sfx.init();
-      if (state.hoveredTarget) {
+      if (!state.modalOpen && state.isPointerLocked && state.hoveredTarget) {
         openInteractionModal(state.hoveredTarget);
-      } else if (!state.isPointerLocked) {
-        requestFpvPointerLock();
       }
     });
 
     function showToast(msg, tone = 'info') {
-<!-- ... existing code ... -->
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const cls = tone === 'success'
+        ? 'bg-emerald-600 text-white border-emerald-400'
+        : 'bg-slate-900/95 text-white border-sky-400/60';
+      el.className = `px-4 py-2 rounded-full text-xs font-bold shadow-xl border ${cls} animate-pop`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 250);
+      }, 2500);
+    }
+
+    function addPagerLog(text, icon = '📋') {
+      const hrs = Math.floor(state.simMinutes / 60) % 24;
+      const mins = Math.floor(state.simMinutes % 60);
+      const ampm = hrs >= 12 ? 'PM' : 'AM';
+      const h12 = hrs % 12 === 0 ? 12 : hrs % 12;
+      const tStr = `${String(h12).padStart(2, '0')}:${String(mins).padStart(2, '0')} ${ampm}`;
+
+      state.pagerLogs.unshift({ tStr, text, icon });
+      if (state.pagerLogs.length > 20) state.pagerLogs.pop();
+
+      const feed = document.getElementById('pager-feed');
+      if (feed) {
+        feed.innerHTML = state.pagerLogs.map(l => `
+          <div class="flex items-start gap-1.5 py-0.5 border-b border-slate-100 last:border-0">
+            <span>${l.icon}</span>
+            <div class="leading-snug"><span class="font-mono-med text-[9px] text-slate-400 mr-1">${l.tStr}</span>${l.text}</div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function awardCareer(xpAmt, repDelta = 0) {
+      const mult = state.roleId === 'doctor' ? 1.35 : 1.0;
+      state.xp += Math.round(xpAmt * mult);
+      const repMult = state.roleId === 'therapist' ? 1.5 : 1.0;
+      state.reputation = Math.max(50, Math.min(100, Math.round(state.reputation + repDelta * repMult)));
+
+      const reqXP = state.rank * 100;
+      if (state.xp >= reqXP) {
+        state.xp -= reqXP;
+        state.rank += 1;
+        showToast(`🌟 Promoted to Rank ${state.rank} ${ROLES[state.roleId].short}!`, 'success');
+        sfx.success();
+      }
+      saveCareer();
+      updateHUD();
+    }
+
+    // =========================================================================
+    // 10. FIRST-PERSON BEDSIDE CHART & NPC DIALOGUE MODAL
+    // =========================================================================
+    let activeEntity = null;
+
     function openInteractionModal(target) {
-      releaseFpvPointerLock();
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch (e) {}
+      }
       state.modalOpen = true;
       activeEntity = target;
       sfx.click();
@@ -180,39 +1437,602 @@
       modal.classList.remove('flex');
       state.modalOpen = false;
       activeEntity = null;
-      state.lastMouseX = null;
-      state.lastMouseY = null;
-      updatePointerLockIndicator();
-      requestFpvPointerLock();
     }
 
     function renderInteractionCard() {
-<!-- ... existing code ... -->
+      const card = document.getElementById('interaction-card');
+      if (!activeEntity) return;
+      const role = ROLES[state.roleId];
+
+      if (activeEntity.interactType === 'patient') {
+        const p = activeEntity.entity;
+        const ward = WARDS[p.wardId];
+        const wingColor = WING_PALETTE[ward.wing];
+        const allDone = p.diagnosed && p.stabilized && p.treated;
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+            <div>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase" style="background:${wingColor.light}; color:#0f172a;">
+                ${ward.title} • Bed ${p.bedSlot + 1}
+              </span>
+              <h3 class="text-xl font-extrabold text-slate-800 mt-1">${p.name}</h3>
+              <p class="text-xs font-semibold text-blue-700">${p.diagnosed ? p.condition : 'Awaiting Initial Examination'}</p>
+            </div>
+            <button onclick="closeInteractionModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer">✕</button>
+          </div>
+
+          <div class="my-4 space-y-3">
+            <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700">
+              <b>Presenting Symptoms:</b> ${p.symptoms}
+              ${p.diagnosed ? `<div class="mt-1 text-emerald-700 font-semibold">✓ Chart Verified • Recommended Follow-up: ${p.nextWard}</div>` : ''}
+            </div>
+
+            <!-- Live Vitals Bar -->
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="p-2.5 rounded-xl bg-slate-900 text-emerald-400">
+                <div class="text-[10px] font-mono-med text-slate-400">HEART RATE</div>
+                <div class="text-base font-mono-med font-extrabold">${p.bpm} BPM</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="text-[10px] font-bold text-slate-400">STABILITY</div>
+                <div class="text-base font-extrabold text-emerald-600">${p.vitals}%</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="text-[10px] font-bold text-slate-400">COMFORT</div>
+                <div class="text-base font-extrabold text-sky-600">${p.comfort}%</div>
+              </div>
+            </div>
+
+            <!-- Care Action Grid -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
+              <button onclick="patientCareStep('${p.id}', 'diagnose')" ${p.diagnosed ? 'disabled' : ''} class="px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${p.diagnosed ? 'bg-slate-100 text-slate-400' : 'bg-sky-600 hover:bg-sky-500 text-white'}">
+                ${p.diagnosed ? '✓ Diagnosis Complete' : (role.id === 'lab' ? '🔬 Run STAT Labs' : '🩺 Examine & Diagnose')}
+              </button>
+
+              <button onclick="patientCareStep('${p.id}', 'stabilize')" ${p.stabilized ? 'disabled' : ''} class="px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${p.stabilized ? 'bg-slate-100 text-slate-400' : 'bg-emerald-600 hover:bg-emerald-500 text-white'}">
+                ${p.stabilized ? '✓ Vitals Stabilized' : '💉 Administer IV & Meds'}
+              </button>
+
+              <button onclick="patientCareStep('${p.id}', 'treat')" ${!p.diagnosed || p.treated ? 'disabled' : ''} class="px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${!p.diagnosed || p.treated ? 'bg-slate-100 text-slate-400' : 'bg-indigo-600 hover:bg-indigo-500 text-white'}">
+                ${p.treated ? '✓ Ward Treatment Done' : `✨ Perform ${ward.label} Procedure`}
+              </button>
+
+              <button onclick="patientCareStep('${p.id}', 'transfer')" ${!p.diagnosed ? 'disabled' : ''} class="px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${!p.diagnosed ? 'bg-slate-100 text-slate-400' : 'bg-amber-500 hover:bg-amber-400 text-slate-950'}">
+                🛏️ Transfer to ${p.nextWard}
+              </button>
+
+              ${allDone ? `
+                <button onclick="patientCareStep('${p.id}', 'discharge')" class="sm:col-span-2 px-4 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white text-xs sm:text-sm font-extrabold shadow-md cursor-pointer">
+                  🎉 Discharge Healthy Patient (+XP &amp; Reputation)
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      } else if (activeEntity.interactType === 'staff') {
+        const npc = activeEntity.entity;
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+            <div>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-blue-100 text-blue-800">Colleague on Duty</span>
+              <h3 class="text-xl font-extrabold text-slate-800 mt-1">${npc.name}</h3>
+              <p class="text-xs font-semibold text-slate-500">${npc.role} • Currently in ${WARDS[npc.wardId].title}</p>
+            </div>
+            <button onclick="closeInteractionModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer">✕</button>
+          </div>
+          <div class="my-4 space-y-3">
+            <div class="p-4 rounded-2xl bg-sky-50 border border-sky-100 text-sm text-slate-800 italic">
+              "${npc.quote}"
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button onclick="consultColleague('${npc.id}')" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold cursor-pointer">
+                🩺 Request Ward Rounds Assist
+              </button>
+              <button onclick="closeInteractionModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+                Continue Shift
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (activeEntity.interactType === 'visitor') {
+        const vis = activeEntity.entity;
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+            <div>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800">Hospital Visitor</span>
+              <h3 class="text-xl font-extrabold text-slate-800 mt-1">${vis.name}</h3>
+            </div>
+            <button onclick="closeInteractionModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer">✕</button>
+          </div>
+          <div class="my-4 space-y-3">
+            <div class="p-4 rounded-2xl bg-amber-50 border border-amber-100 text-sm text-slate-800 italic">
+              "${vis.quote}"
+            </div>
+            <button onclick="reassureVisitor('${vis.id}')" ${vis.updated ? 'disabled' : ''} class="w-full px-4 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer ${vis.updated ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-500 hover:bg-amber-400 text-white'}">
+              ${vis.updated ? '✓ Family Updated & Reassured' : '💐 Share Positive Status Update (+Reputation)'}
+            </button>
+          </div>
+        `;
+      }
+    }
+
+    function patientCareStep(patientId, step) {
+      const p = state.patients.find(item => item.id === patientId);
+      if (!p) return;
+
+      if (step === 'diagnose') {
+        p.diagnosed = true;
+        p.comfort = Math.min(100, p.comfort + 10);
+        updatePatientSprite(p);
+        awardCareer(20, 1);
+        sfx.chime();
+        showToast(`Diagnosed ${p.name}: ${p.condition}`, 'info');
+      } else if (step === 'stabilize') {
+        p.stabilized = true;
+        const boost = state.roleId === 'nurse' ? 32 : 22;
+        p.vitals = Math.min(100, p.vitals + boost);
+        p.comfort = Math.min(100, p.comfort + 18);
+        p.bpm = Math.max(70, p.bpm - 20);
+        updatePatientSprite(p);
+        awardCareer(22, 1);
+        sfx.chime();
+        showToast(`Vitals stabilized for ${p.name}!`, 'success');
+      } else if (step === 'treat') {
+        p.treated = true;
+        p.vitals = Math.min(100, p.vitals + 18);
+        p.comfort = Math.min(100, p.comfort + 16);
+        p.bpm = 74;
+        updatePatientSprite(p);
+        awardCareer(35, 2);
+        sfx.success();
+        showToast(`Completed specialized procedure for ${p.name}!`, 'success');
+      } else if (step === 'transfer') {
+        const dest = WARDS[p.nextWard];
+        const existingInDest = state.patients.filter(item => item.wardId === p.nextWard);
+        if (existingInDest.length >= 2) {
+          showToast(`${p.nextWard} beds are currently full!`, 'info');
+          return;
+        }
+        p.wardId = p.nextWard;
+        p.bedSlot = existingInDest.length === 0 ? 0 : 1;
+        const bx = dest.x + (p.bedSlot === 0 ? -2.6 : 2.6);
+        const bz = dest.z - 2.2;
+        p.meshGroup.position.set(bx, 0, bz);
+        updatePatientSprite(p);
+        addPagerLog(`Transferred <b>${p.name}</b> to <b>${p.nextWard}</b>.`, '🛏️');
+        awardCareer(18, 1);
+        sfx.chime();
+        showToast(`Transferred ${p.name} to ${dest.title}!`, 'success');
+        closeInteractionModal();
+        return;
+      } else if (step === 'discharge') {
+        scene.remove(p.meshGroup);
+        const idx = interactables.indexOf(p.hitBox);
+        if (idx !== -1) interactables.splice(idx, 1);
+        state.patients = state.patients.filter(item => item.id !== patientId);
+        state.treated += 1;
+        awardCareer(45, 2);
+        addPagerLog(`<b>${p.name}</b> discharged in great health!`, '🎉');
+        sfx.success();
+        showToast(`🎉 ${p.name} discharged healthy!`, 'success');
+        closeInteractionModal();
+        updateHUD();
+        return;
+      }
+
+      renderInteractionCard();
+      updateHUD();
+    }
+
+    function consultColleague(staffId) {
+      const npc = state.staffNPCs.find(s => s.id === staffId);
+      if (!npc) return;
+      npc.quote = 'I will check on nearby beds right away, Doctor!';
+      // Automatically assist a patient in the same ward
+      const localPat = state.patients.find(p => p.wardId === npc.wardId);
+      if (localPat) {
+        localPat.diagnosed = true;
+        localPat.stabilized = true;
+        localPat.vitals = Math.min(100, localPat.vitals + 20);
+        updatePatientSprite(localPat);
+        showToast(`${npc.name} stabilized ${localPat.name} in ${npc.wardId}!`, 'success');
+      } else {
+        showToast(`${npc.name} is assisting across ${npc.wardId}!`, 'info');
+      }
+      awardCareer(15, 1);
+      sfx.chime();
+      renderInteractionCard();
+    }
+
+    function reassureVisitor(visId) {
+      const vis = state.visitors.find(v => v.id === visId);
+      if (!vis || vis.updated) return;
+      vis.updated = true;
+      vis.quote = 'Thank you so much for taking the time to update us!';
+      awardCareer(15, 2);
+      sfx.chime();
+      showToast(`Reassured ${vis.name}! (+Hospital Reputation)`, 'success');
+      renderInteractionCard();
+    }
+
+    // =========================================================================
+    // 11. ROLE ASSIGNMENT MODAL & HUD UPDATES
+    // =========================================================================
+    function renderRoleModal() {
+      const grid = document.getElementById('role-cards-grid');
+      grid.innerHTML = Object.values(ROLES).map(r => {
+        const active = state.roleId === r.id;
+        return `
+          <div onclick="selectRole('${r.id}')" class="p-4 rounded-2xl border-2 transition cursor-pointer ${active ? 'border-blue-600 bg-blue-50/60 shadow-md' : 'border-slate-200 hover:border-slate-300 bg-white'}">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span class="text-2xl">${r.avatar}</span>
+                <div>
+                  <div class="text-sm font-extrabold text-slate-800">${r.title}</div>
+                  <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold ${r.badgeBg}">Starts at: ${r.homeWard}</span>
+                </div>
+              </div>
+              ${active ? '<span class="text-xs font-extrabold text-blue-600">✓ ASSIGNED</span>' : ''}
+            </div>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">${r.specialty}</p>
+            <div class="mt-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">
+              ★ ${r.perk}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectRole(roleId) {
+      state.roleId = roleId;
+      const role = ROLES[roleId];
+      const home = WARDS[role.homeWard] || WARDS['H'];
+      state.player.x = home.x;
+      state.player.z = home.z + 2.4;
+      state.player.yaw = 0;
+      state.currentWardId = home.id;
+
+      sfx.click();
+      saveCareer();
+      renderRoleModal();
+      updateHUD();
+    }
+
+    function randomizeRole() {
+      const keys = Object.keys(ROLES);
+      const pick = keys[Math.floor(Math.random() * keys.length)];
+      selectRole(pick);
+      sfx.chime();
+      showToast(`🎲 Assigned Role: ${ROLES[pick].title}!`, 'success');
+    }
+
+    function updateHUD() {
+      const hrs = Math.floor(state.simMinutes / 60) % 24;
+      const mins = Math.floor(state.simMinutes % 60);
+      const ampm = hrs >= 12 ? 'PM' : 'AM';
+      const h12 = hrs % 12 === 0 ? 12 : hrs % 12;
+      document.getElementById('hud-clock').textContent = `${String(h12).padStart(2, '0')}:${String(mins).padStart(2, '0')} ${ampm}`;
+
+      const ward = WARDS[state.currentWardId] || WARDS['H'];
+      document.getElementById('hud-current-ward').textContent = ward.title;
+      document.getElementById('minimap-wing-label').textContent = ward.label;
+
+      const role = ROLES[state.roleId];
+      document.getElementById('hud-role-avatar').textContent = role.avatar;
+      document.getElementById('hud-role-title').textContent = role.title;
+      document.getElementById('hud-rank-badge').textContent = `LVL ${state.rank}`;
+      const pct = Math.min(100, Math.round((state.xp / (state.rank * 100)) * 100));
+      document.getElementById('hud-xp-bar').style.width = `${pct}%`;
+
+      document.getElementById('hud-reputation').textContent = `${state.reputation}%`;
+      document.getElementById('hud-treated').textContent = state.treated;
+      document.getElementById('hud-patient-count').textContent = `${state.patients.length} Active`;
+    }
+
+    // =========================================================================
+    // 12. 2D CORNER MINIMAP (EXACT COLOR-CODED DIAGRAM FROM SCREENSHOT)
+    // =========================================================================
+    const miniCanvas = document.getElementById('minimap-canvas');
+    const mCtx = miniCanvas.getContext('2d');
+
+    function renderMinimap() {
+      const w = miniCanvas.width;
+      const h = miniCanvas.height;
+      mCtx.clearRect(0, 0, w, h);
+
+      // Deep navy map backdrop matching the reference diagram
+      mCtx.fillStyle = '#0b111e';
+      mCtx.fillRect(0, 0, w, h);
+
+      // Map world coordinates [-60..72] x [-36..52] onto [270 x 156]
+      const toMX = wx => ((wx + 62) / 136) * w;
+      const toMZ = wz => ((wz + 38) / 92) * h;
+
+      // Draw color-coded metro tracks
+      CORRIDORS.forEach(([idA, idB]) => {
+        const a = WARDS[idA];
+        const b = WARDS[idB];
+        const wingKey = idA === 'H' ? b.wing : a.wing;
+        mCtx.strokeStyle = WING_PALETTE[wingKey].css;
+        mCtx.lineWidth = 3;
+        mCtx.beginPath();
+        mCtx.moveTo(toMX(a.x), toMZ(a.z));
+        mCtx.lineTo(toMX(b.x), toMZ(b.z));
+        mCtx.stroke();
+      });
+
+      // Draw ward pills
+      Object.values(WARDS).forEach(ward => {
+        const mx = toMX(ward.x);
+        const mz = toMZ(ward.z);
+        const wingCss = WING_PALETTE[ward.wing].css;
+        const hasPatient = state.patients.some(p => p.wardId === ward.id);
+
+        if (ward.isHub) {
+          mCtx.fillStyle = '#2563eb';
+          mCtx.strokeStyle = '#ffffff';
+          mCtx.lineWidth = 1.5;
+          mCtx.fillRect(mx - 7, mz - 7, 14, 14);
+          mCtx.strokeRect(mx - 7, mz - 7, 14, 14);
+          mCtx.fillStyle = '#ffffff';
+          mCtx.font = '800 9px Inter, sans-serif';
+          mCtx.textAlign = 'center';
+          mCtx.textBaseline = 'middle';
+          mCtx.fillText('H', mx, mz + 0.5);
+        } else {
+          mCtx.fillStyle = hasPatient ? '#fef08a' : '#f8fafc';
+          mCtx.strokeStyle = wingCss;
+          mCtx.lineWidth = 1.6;
+          mCtx.beginPath();
+          mCtx.roundRect(mx - 9, mz - 4, 18, 8, 4);
+          mCtx.fill();
+          mCtx.stroke();
+        }
+      });
+
+      // Draw NPC staff dots
+      state.staffNPCs.forEach(npc => {
+        const nx = toMX(npc.rig.group.position.x);
+        const nz = toMZ(npc.rig.group.position.z);
+        mCtx.fillStyle = '#34d399';
+        mCtx.beginPath();
+        mCtx.arc(nx, nz, 2.2, 0, Math.PI * 2);
+        mCtx.fill();
+      });
+
+      // Draw Player Position & Look Cone
+      const px = toMX(state.player.x);
+      const pz = toMZ(state.player.z);
+      const dirX = -Math.sin(state.player.yaw);
+      const dirZ = -Math.cos(state.player.yaw);
+
+      mCtx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+      mCtx.beginPath();
+      mCtx.moveTo(px, pz);
+      const angle = Math.atan2(dirZ, dirX);
+      mCtx.arc(px, pz, 14, angle - 0.45, angle + 0.45);
+      mCtx.closePath();
+      mCtx.fill();
+
+      mCtx.fillStyle = '#38bdf8';
+      mCtx.strokeStyle = '#ffffff';
+      mCtx.lineWidth = 1.5;
+      mCtx.beginPath();
+      mCtx.arc(px, pz, 3.5, 0, Math.PI * 2);
+      mCtx.fill();
+      mCtx.stroke();
+    }
+
+    // =========================================================================
+    // 13. MAIN SIMULATION & RENDER LOOP
+    // =========================================================================
+    function updateFrame(dt, elapsed) {
+      // Advance sunny clock
+      state.simMinutes += dt * 1.5;
+      if (state.simMinutes >= 17 * 60 + 30) state.simMinutes = 8 * 60;
+
+      // Animate sunny clouds & swaying trees
+      animatedClouds.forEach(c => {
+        c.mesh.position.x += c.speed * dt;
+        if (c.mesh.position.x > 130) c.mesh.position.x = -130;
+      });
+
+      animatedFoliage.forEach(f => {
+        f.mesh.rotation.z = Math.sin(elapsed * 1.4 + f.phase) * 0.05;
+      });
+
+      // Animate 3D Staff NPCs patrolling between wards
+      state.staffNPCs.forEach(npc => {
+        const targetW = WARDS[npc.targetWardId];
+        const pos = npc.rig.group.position;
+        const dx = targetW.x - pos.x;
+        const dz = targetW.z - pos.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist > 1.2) {
+          const step = Math.min(dist, 2.3 * dt);
+          const nx = pos.x + (dx / dist) * step;
+          const nz = pos.z + (dz / dist) * step;
+          if (isWalkablePosition(nx, nz)) {
+            pos.x = nx;
+            pos.z = nz;
+          } else {
+            // Route via H hub if angled corridor needs waypoint
+            npc.targetWardId = 'H';
+          }
+          npc.rig.group.rotation.y = Math.atan2(dx, dz);
+          npc.walkPhase += dt * 8;
+          npc.rig.leftLeg.rotation.x = Math.sin(npc.walkPhase) * 0.45;
+          npc.rig.rightLeg.rotation.x = -Math.sin(npc.walkPhase) * 0.45;
+          npc.rig.leftArm.rotation.x = -Math.sin(npc.walkPhase) * 0.35;
+          npc.rig.rightArm.rotation.x = Math.sin(npc.walkPhase) * 0.35;
+        } else {
+          npc.rig.leftLeg.rotation.x = 0;
+          npc.rig.rightLeg.rotation.x = 0;
+          npc.waitTimer -= dt;
+          if (npc.waitTimer <= 0) {
+            npc.wardId = npc.targetWardId;
+            const choices = WARDS[npc.wardId].neighbors;
+            npc.targetWardId = choices[Math.floor(Math.random() * choices.length)];
+            npc.waitTimer = 3 + Math.random() * 5;
+          }
+        }
+      });
+
+      // First-Person Player Movement
+      if (!state.modalOpen) {
+        const turnSpeed = 1.9;
+        if (state.keys['KeyQ']) state.player.yaw += turnSpeed * dt;
+        if (state.keys['KeyE'] && !state.hoveredTarget) state.player.yaw -= turnSpeed * dt;
+
+        let forward = 0;
+        let strafe = 0;
+        if (state.keys['KeyW'] || state.keys['ArrowUp']) forward += 1;
+        if (state.keys['KeyS'] || state.keys['ArrowDown']) forward -= 1;
+        if (state.keys['KeyA'] || state.keys['ArrowLeft']) strafe -= 1;
+        if (state.keys['KeyD'] || state.keys['ArrowRight']) strafe += 1;
+
+        const isMoving = forward !== 0 || strafe !== 0;
+        if (isMoving) {
+          const len = Math.hypot(forward, strafe);
+          forward /= len;
+          strafe /= len;
+
+          const baseSpeed = state.roleId === 'paramedic' ? 8.2 : 6.6;
+          const sprint = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 1.35 : 1.0;
+          const speed = baseSpeed * sprint;
+
+          const sinY = Math.sin(state.player.yaw);
+          const cosY = Math.cos(state.player.yaw);
+
+          const vx = (-sinY * forward + cosY * strafe) * speed * dt;
+          const vz = (-cosY * forward - sinY * strafe) * speed * dt;
+
+          // Slide smoothly along walls
+          if (isWalkablePosition(state.player.x + vx, state.player.z)) {
+            state.player.x += vx;
+          }
+          if (isWalkablePosition(state.player.x, state.player.z + vz)) {
+            state.player.z += vz;
+          }
+
+          state.player.bobPhase += dt * 11;
+          state.player.stepTimer -= dt;
+          if (state.player.stepTimer <= 0) {
+            sfx.step();
+            state.player.stepTimer = 0.42;
+          }
+
+          const newWard = detectCurrentWard(state.player.x, state.player.z);
+          if (newWard !== state.currentWardId) {
+            state.currentWardId = newWard;
+            updateHUD();
+          }
+        } else {
+          state.player.bobPhase = 0;
+        }
+      }
+
+      // Sync Camera Transform
+      const bobOffset = Math.sin(state.player.bobPhase) * 0.045;
+      camera.position.set(state.player.x, state.player.y + bobOffset, state.player.z);
+      const euler = new THREE.Euler(state.player.pitch, state.player.yaw, 0, 'YXZ');
+      camera.quaternion.setFromEuler(euler);
+
+      // Raycast from center of screen to highlight interactive Patients / Staff / Visitors
+      const crosshair = document.getElementById('crosshair');
+      const promptBox = document.getElementById('interact-prompt');
+      const promptText = document.getElementById('interact-prompt-text');
+
+      if (!state.modalOpen) {
+        raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+        const hits = raycaster.intersectObjects(interactables, false);
+        if (hits.length > 0 && hits[0].object.userData?.interactType) {
+          state.hoveredTarget = hits[0].object.userData;
+          crosshair.classList.add('active');
+          promptBox.classList.remove('hidden');
+
+          const t = state.hoveredTarget;
+          if (t.interactType === 'patient') {
+            promptText.textContent = `Care for ${t.entity.name}`;
+          } else if (t.interactType === 'staff') {
+            promptText.textContent = `Talk to ${t.entity.name}`;
+          } else {
+            promptText.textContent = `Greet ${t.entity.name}`;
+          }
+        } else {
+          state.hoveredTarget = null;
+          crosshair.classList.remove('active');
+          promptBox.classList.add('hidden');
+        }
+      }
+
+      renderMinimap();
+      renderer.render(scene, camera);
+    }
+
+    // Periodic intake of new patients every 12 seconds
+    setInterval(() => {
+      if (state.patients.length < 8) {
+        spawnPatient();
+      }
+      updateHUD();
+    }, 12000);
+
+    // Resize handling
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
     // Wire UI Buttons
     document.getElementById('btn-random-role').addEventListener('click', randomizeRole);
     document.getElementById('btn-start-shift').addEventListener('click', () => {
       document.getElementById('role-modal').classList.add('hidden');
       state.modalOpen = false;
-      state.lastMouseX = null;
-      state.lastMouseY = null;
-      sfx.init();
       sfx.success();
       addPagerLog(`Shift started as <b>${ROLES[state.roleId].title}</b>. Sunny weather across campus!`, '☀️');
-      updatePointerLockIndicator();
-      requestFpvPointerLock();
     });
 
     document.getElementById('btn-switch-role').addEventListener('click', () => {
-      releaseFpvPointerLock();
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch (e) {}
+      }
       renderRoleModal();
       document.getElementById('role-modal').classList.remove('hidden');
       state.modalOpen = true;
     });
 
-    document.getElementById('btn-relock-pointer').addEventListener('click', () => {
-      sfx.init();
-      requestFpvPointerLock();
+    document.getElementById('hud-role-card').addEventListener('click', () => {
+      document.getElementById('btn-switch-role').click();
     });
 
-    document.getElementById('hud-role-card').addEventListener('click', () => {
-<!-- ... existing code ... -->
+    document.getElementById('btn-sound').addEventListener('click', e => {
+      sfx.muted = !sfx.muted;
+      e.currentTarget.textContent = sfx.muted ? '🔇' : '🔊';
+    });
+
+    // Boot everything cleanly after window load
+    window.onload = function () {
+      loadCareer();
+      buildSunnyEnvironment();
+      buildHospitalArchitecture();
+      initEntities();
+      selectRole(state.roleId);
+      renderRoleModal();
+      updateHUD();
+
+      const clock = new THREE.Clock();
+      function animate() {
+        const dt = Math.min(0.05, clock.getDelta());
+        const elapsed = clock.getElapsedTime();
+        updateFrame(dt, elapsed);
+        requestAnimationFrame(animate);
+      }
+      animate();
+    };
+  </script>
+</body>
+</html>
